@@ -2,6 +2,7 @@ package com.auth;
 
 import com.auth.dto.LoginRequest;
 import com.auth.dto.RegisterRequest;
+import com.auth.security.JwtAuthFilter;
 import com.auth.security.JwtUtil;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,13 +25,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Kiểm thử tích hợp cho AuthController & HelloController trong auth-service (Port 8081).
+ * Kiểm thử tích hợp cho AuthController, JwtAuthFilter Middleware & HelloController trong auth-service (Port 8081).
  */
 @SpringBootTest
 public class AuthControllerTest {
 
     @Autowired
     private WebApplicationContext webApplicationContext;
+
+    @Autowired
+    private JwtAuthFilter jwtAuthFilter;
 
     private MockMvc mockMvc;
 
@@ -41,7 +45,9 @@ public class AuthControllerTest {
 
     @BeforeEach
     void setUp() {
-        mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext).build();
+        mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext)
+                .addFilters(jwtAuthFilter)
+                .build();
     }
 
     @Test
@@ -99,7 +105,7 @@ public class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("Kiểm tra Inter-Service API xác thực token hợp lệ (GET /api/auth/validate - 200 OK)")
+    @DisplayName("Kiểm tra Inter-Service API xác thực token hợp lệ (GET /api/auth/validate & GET /auth - 200 OK)")
     void testValidateTokenValid() throws Exception {
         String token = jwtUtil.generateToken("hoang", List.of("ROLE_ADMIN", "ROLE_USER"));
 
@@ -107,6 +113,13 @@ public class AuthControllerTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value(200))
+                .andExpect(jsonPath("$.data.valid").value(true))
+                .andExpect(jsonPath("$.data.username").value("hoang"));
+
+        // Kiểm tra đúng đường dẫn đề TH2: GET /auth
+        mockMvc.perform(get("/auth")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.valid").value(true))
                 .andExpect(jsonPath("$.data.username").value("hoang"));
     }

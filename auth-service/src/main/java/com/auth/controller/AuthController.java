@@ -111,16 +111,16 @@ public class AuthController {
                 .body(ApiResponse.created(data, "Đăng ký tài khoản thành công."));
     }
 
-    @GetMapping("/validate")
-    @Operation(summary = "Xác thực Token (GET Inter-Service Endpoint)")
+    @GetMapping({"", "/validate"})
+    @Operation(summary = "Xác thực Token (GET /api/auth/validate hoặc /auth theo đề TH2)")
     public ResponseEntity<ApiResponse<TokenValidationResponse>> validateTokenGet(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestParam(value = "token", required = false) String tokenParam) {
         return doValidate(authHeader, tokenParam);
     }
 
-    @PostMapping("/validate")
-    @Operation(summary = "Xác thực Token (POST Inter-Service Endpoint)")
+    @PostMapping({"", "/validate"})
+    @Operation(summary = "Xác thực Token (POST /api/auth/validate hoặc /auth theo đề TH2)")
     public ResponseEntity<ApiResponse<TokenValidationResponse>> validateTokenPost(
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @RequestBody(required = false) Map<String, Object> body) {
