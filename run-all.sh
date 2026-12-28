@@ -1,25 +1,23 @@
 #!/usr/bin/env bash
-# Script khởi chạy đồng thời 2 dịch vụ trong kiến trúc SOA
+# Script khởi chạy đồng thời 2 dịch vụ trong kiến trúc SOA (Chuẩn Port 8081 & 8082)
 set -e
 
-DIR="$( cd "$( dirname "${bash_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
+DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
 cd "$DIR"
 
 echo "=========================================================="
-echo " KHỞI CHẠY HỆ THỐNG SOA SPRING BOOT"
-echo " 1. auth-service   : http://localhost:8080 (Swagger: /swagger-ui.html)"
-echo " 2. product-service: http://localhost:8081 (Swagger: /swagger-ui.html)"
+echo " KHỞI CHẠY HỆ THỐNG SOA SPRING BOOT (TH2 + TH3)"
+echo " 1. auth-service   : http://localhost:8081 (Swagger: /swagger-ui.html)"
+echo " 2. product-service: http://localhost:8082 (Swagger: /swagger-ui.html)"
 echo "=========================================================="
 
-export JAVA_HOME=/usr/lib/jvm/java-21-openjdk
-
-# Khởi chạy Auth Service (Port 8080)
-echo "Đang khởi động Auth Service trên Port 8080..."
+# Khởi chạy Auth Service (Port 8081)
+echo "Đang khởi động Auth Service trên Port 8081..."
 ./mvnw spring-boot:run -pl auth-service &
 AUTH_PID=$!
 
-# Khởi chạy Product Service (Port 8081)
-echo "Đang khởi động Product Service trên Port 8081..."
+# Khởi chạy Product Service (Port 8082)
+echo "Đang khởi động Product Service trên Port 8082..."
 ./mvnw spring-boot:run -pl product-service &
 PRODUCT_PID=$!
 

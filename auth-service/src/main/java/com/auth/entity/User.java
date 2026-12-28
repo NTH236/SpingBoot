@@ -16,6 +16,7 @@ import lombok.NoArgsConstructor;
 
 /**
  * Thực thể User lưu thông tin tài khoản người dùng trong cơ sở dữ liệu riêng của auth-service.
+ * Khớp phụ lục bảng User (TH2): IdUser, UserName, Password, Token.
  */
 @Entity
 @Table(name = "users")
@@ -38,8 +39,11 @@ public class User {
     @Column(name = "email", length = 150)
     private String email;
 
-    @Column(name = "role", length = 50)
+    @Column(name = "role", length = 100)
     private String role;
+
+    @Column(name = "token", length = 512)
+    private String token;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -47,8 +51,8 @@ public class User {
     @PrePersist
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();
-        if (this.role == null) {
-            this.role = "USER";
+        if (this.role == null || this.role.isBlank()) {
+            this.role = "ROLE_USER";
         }
     }
 }

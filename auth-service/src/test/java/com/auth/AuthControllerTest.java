@@ -1,5 +1,9 @@
 package com.auth;
 
+import com.auth.dto.LoginRequest;
+import com.auth.dto.RegisterRequest;
+import com.auth.security.JwtUtil;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -7,21 +11,20 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-import com.auth.dto.LoginRequest;
-import com.auth.dto.RegisterRequest;
-import com.auth.security.JwtUtil;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.List;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Kiểm thử tích hợp cho AuthController trong auth-service (Port 8080).
+ * Kiểm thử tích hợp cho AuthController & HelloController trong auth-service (Port 8081).
  */
 @SpringBootTest
 public class AuthControllerTest {
@@ -42,59 +45,100 @@ public class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("Kiểm tra đăng nhập thành công với tài khoản mặc định (POST /auth/login - 200 OK)")
-    void testLoginSuccess() throws Exception {
-        LoginRequest loginRequest = new LoginRequest("hoang", "123456");
+    @DisplayName("Đăng nhập thành công qua /api/auth/login với tài khoản admin (200 OK)")
+    void testLoginSuccessApiPath() throws Exception {
+        LoginRequest loginRequest = new LoginRequest("admin", "admin123");
 
-        mockMvc.perform(post("/auth/login")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(loginRequest)))
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(loginRequest)))
                 .andExpect(status().isOk())
-                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.emptyString())));
+                .andExpect(jsonPath("$.status").value(200))
+                .andExpect(jsonPath("$.data.token").isNotEmpty())
+                .andExpect(jsonPath("$.data.type").value("Bearer"))
+                .andExpect(jsonPath("$.data.username").value("admin"));
     }
 
     @Test
-    @DisplayName("Kiểm tra đăng nhập thất bại với sai mật khẩu (POST /auth/login - 401 Unauthorized)")
+    @DisplayName("Đăng nhập tương thích ngược qua /auth/login với mật khẩu Base64 (TH2)")
+    void testLoginWithBase64Password() throws Exception {
+        String encoded = Base64.getEncoder().encodeToString("123456".getBytes(StandardCharsets.UTF_8));
+        String body = "{\"userName\":\"hoang\",\"password\":\"" + encoded + "\"}";
+
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.token").isNotEmpty())
+                .andExpect(jsonPath("$.data.username").value("hoang"));
+    }
+
+    @Test
+    @DisplayName("Đăng nhập thất bại khi sai mật khẩu (401 Unauthorized)")
     void testLoginFailure() throws Exception {
         LoginRequest loginRequest = new LoginRequest("hoang", "wrongpass");
 
-        mockMvc.perform(post("/auth/login")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(loginRequest)))
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(loginRequest)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401));
     }
 
     @Test
-    @DisplayName("Kiểm tra đăng ký tài khoản mới thành công (POST /auth/register - 201 Created)")
+    @DisplayName("Đăng ký tài khoản mới thành công (POST /api/auth/register - 201 Created)")
     void testRegisterSuccess() throws Exception {
         RegisterRequest registerRequest = new RegisterRequest("testuser_" + System.currentTimeMillis(), "password123", "test@soa.com");
 
-        mockMvc.perform(post("/auth/register")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(registerRequest)))
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(registerRequest)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value(201));
+                .andExpect(jsonPath("$.status").value(201))
+                .andExpect(jsonPath("$.data.username").value(registerRequest.getUsername()));
     }
 
     @Test
-    @DisplayName("Kiểm tra Inter-Service API xác thực token hợp lệ (GET /auth/validate - 200 OK)")
+    @DisplayName("Kiểm tra Inter-Service API xác thực token hợp lệ (GET /api/auth/validate - 200 OK)")
     void testValidateTokenValid() throws Exception {
-        String token = jwtUtil.generateToken("hoang");
+        String token = jwtUtil.generateToken("hoang", List.of("ROLE_ADMIN", "ROLE_USER"));
 
-        mockMvc.perform(get("/auth/validate")
-                .header("Authorization", "Bearer " + token))
+        mockMvc.perform(get("/api/auth/validate")
+                        .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.valid").value(true))
-                .andExpect(jsonPath("$.username").value("hoang"));
+                .andExpect(jsonPath("$.status").value(200))
+                .andExpect(jsonPath("$.data.valid").value(true))
+                .andExpect(jsonPath("$.data.username").value("hoang"));
     }
 
     @Test
-    @DisplayName("Kiểm tra Inter-Service API từ chối token không hợp lệ (GET /auth/validate - 401 Unauthorized)")
+    @DisplayName("Kiểm tra Inter-Service API từ chối token không hợp lệ (GET /api/auth/validate - 401)")
     void testValidateTokenInvalid() throws Exception {
-        mockMvc.perform(get("/auth/validate")
-                .header("Authorization", "Bearer invalid-token-string"))
+        mockMvc.perform(get("/api/auth/validate")
+                        .header("Authorization", "Bearer invalid-token-string"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.valid").value(false));
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.data.valid").value(false));
+    }
+
+    @Test
+    @DisplayName("Kiểm tra Hello World (TH1+TH2) yêu cầu JWT")
+    void testHelloEndpointProtected() throws Exception {
+        mockMvc.perform(get("/hello"))
+                .andExpect(status().isUnauthorized());
+
+        String token = jwtUtil.generateToken("admin", List.of("ROLE_ADMIN"));
+        mockMvc.perform(get("/hello").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value("Hello World, admin!"));
+    }
+
+    @Test
+    @DisplayName("Kiểm tra Health Check công khai (/api/auth/health)")
+    void testHealthEndpoint() throws Exception {
+        mockMvc.perform(get("/api/auth/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("UP"))
+                .andExpect(jsonPath("$.data.port").value("8081"));
     }
 }

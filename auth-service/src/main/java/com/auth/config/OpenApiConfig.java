@@ -11,7 +11,7 @@ import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 
 /**
- * Cấu hình tài liệu Swagger UI / OpenAPI cho Authentication Service.
+ * Cấu hình tài liệu Swagger UI / OpenAPI cho Authentication Service (Port 8081).
  */
 @Configuration
 public class OpenApiConfig {
@@ -24,8 +24,8 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("SOA Authentication & Identity Service API")
                         .version("1.0.0")
-                        .description("Tài liệu kỹ thuật RESTful API cho Dịch vụ Xác thực người dùng (Auth Service - Port 8080). "
-                                + "Cung cấp token JWT và API kiểm tra xác thực liên dịch vụ (/auth/validate).")
+                        .description("Tài liệu kỹ thuật RESTful API cho Dịch vụ Xác thực người dùng (Auth Service - Port 8081). "
+                                + "Cung cấp token JWT (/api/auth/login) và API kiểm tra xác thực liên dịch vụ (/api/auth/validate).")
                         .contact(new Contact().name("SOA Core Team").email("auth-dev@soa-example.com")))
                 .addSecurityItem(new SecurityRequirement().addList(SECURITY_SCHEME_NAME))
                 .components(new Components()

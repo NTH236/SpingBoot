@@ -5,8 +5,10 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 /**
- * DTO trả về kết quả đăng nhập / xác thực chứa JWT Token.
+ * DTO trả về kết quả đăng nhập / xác thực chứa JWT Token (đồng bộ chuẩn SOA TH1-TH6).
  */
 @Data
 @NoArgsConstructor
@@ -14,16 +16,8 @@ import lombok.NoArgsConstructor;
 @Builder
 public class AuthResponse {
     private String token;
-    private String tokenType;
-    private String userName;
-    private String message;
-
-    public static AuthResponse of(String token, String userName) {
-        return AuthResponse.builder()
-                .token(token)
-                .tokenType("Bearer")
-                .userName(userName)
-                .message("Đăng nhập thành công")
-                .build();
-    }
+    private String type;
+    private String username;
+    private List<String> roles;
+    private long expiresInMs;
 }

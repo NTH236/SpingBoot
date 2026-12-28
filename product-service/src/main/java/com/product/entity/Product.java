@@ -1,6 +1,7 @@
 package com.product.entity;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 
 import jakarta.persistence.Column;
@@ -18,6 +19,7 @@ import lombok.NoArgsConstructor;
 
 /**
  * Thực thể Sản phẩm trong cơ sở dữ liệu riêng (product_db) của product-service.
+ * Đồng bộ bảng products (TH3) + bổ sung cost_price cho Reporting (TH5/TH6).
  */
 @Entity
 @Table(name = "products")
@@ -30,7 +32,7 @@ public class Product {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id")
-    private Integer id;
+    private Long id;
 
     @Column(name = "name", nullable = false, length = 255)
     private String name;
@@ -41,8 +43,14 @@ public class Product {
     @Column(name = "price", nullable = false, precision = 10, scale = 2)
     private BigDecimal price;
 
+    @Column(name = "cost_price", precision = 10, scale = 2)
+    private BigDecimal costPrice;
+
     @Column(name = "quantity", nullable = false)
     private Integer quantity;
+
+    @Column(name = "category", length = 100)
+    private String category;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -55,10 +63,19 @@ public class Product {
         LocalDateTime now = LocalDateTime.now();
         this.createdAt = now;
         this.updatedAt = now;
+        if (this.costPrice == null && this.price != null) {
+            this.costPrice = this.price.multiply(new BigDecimal("0.70")).setScale(2, RoundingMode.HALF_UP);
+        }
+        if (this.quantity == null) {
+            this.quantity = 0;
+        }
     }
 
     @PreUpdate
     protected void onUpdate() {
         this.updatedAt = LocalDateTime.now();
+        if (this.costPrice == null && this.price != null) {
+            this.costPrice = this.price.multiply(new BigDecimal("0.70")).setScale(2, RoundingMode.HALF_UP);
+        }
     }
 }

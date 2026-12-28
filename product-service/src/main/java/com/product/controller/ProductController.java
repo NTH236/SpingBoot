@@ -1,38 +1,30 @@
 package com.product.controller;
 
-import java.util.HashMap;
+import com.product.dto.ApiResponse;
+import com.product.dto.ProductDto;
+import com.product.dto.StockUpdateRequest;
+import com.product.entity.Product;
+import com.product.repository.ProductRepository;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.Map;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestAttribute;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
-import com.product.entity.Product;
-import com.product.repository.ProductRepository;
-
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.responses.ApiResponses;
-import io.swagger.v3.oas.annotations.tags.Tag;
-
 /**
- * Controller xử lý các yêu cầu RESTful API cho Dịch vụ Quản lý Sản phẩm (Product Management Service).
- * Chạy độc lập trên cổng mạng riêng biệt 8081.
- * Bảo vệ bởi AuthInterceptor thông qua giao tiếp liên dịch vụ với Auth Service (Port 8080).
+ * Controller xử lý RESTful API cho Dịch vụ Quản lý Sản phẩm (Product Service - Port 8082).
+ * Bảo vệ bởi AuthInterceptor thông qua giao tiếp liên dịch vụ với Auth Service (Port 8081).
+ * Phản hồi chuẩn hóa bằng ApiResponse<T> đồng bộ TH3-TH6.
  */
 @RestController
 @RequestMapping("/products")
-@Tag(name = "Product Management Service", description = "Các API quản lý sản phẩm (SOA Service trên Port 8081)")
+@Tag(name = "Product Management Service", description = "Các API quản lý sản phẩm và tồn kho (SOA Service trên Port 8082)")
 public class ProductController {
 
     private final ProductRepository productRepository;
@@ -41,145 +33,197 @@ public class ProductController {
         this.productRepository = productRepository;
     }
 
-    /**
-     * API Lấy danh sách tất cả các sản phẩm.
-     */
     @GetMapping
-    @Operation(summary = "Lấy danh sách tất cả sản phẩm", description = "Truy vấn danh sách toàn bộ sản phẩm hiện có trong CSDL product_db.")
-    @ApiResponse(responseCode = "200", description = "Truy xuất danh sách thành công")
-    public ResponseEntity<List<Product>> getAllProducts() {
-        List<Product> products = productRepository.findAll();
-        return ResponseEntity.ok(products);
+    @Operation(summary = "Lấy danh sách tất cả sản phẩm")
+    public ResponseEntity<ApiResponse<List<ProductDto>>> getAllProducts() {
+        List<ProductDto> products = productRepository.findAll().stream()
+                .map(this::toDto)
+                .toList();
+        return ResponseEntity.ok(ApiResponse.success(products, "Fetched all products successfully"));
     }
 
-    /**
-     * API Lấy thông tin chi tiết một sản phẩm theo ID.
-     */
     @GetMapping("/{id}")
-    @Operation(summary = "Lấy thông tin chi tiết một sản phẩm", description = "Tìm kiếm và trả về thông tin của một sản phẩm theo mã ID.")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Tìm thấy sản phẩm"),
-        @ApiResponse(responseCode = "404", description = "Không tìm thấy sản phẩm với ID cung cấp")
-    })
-    public ResponseEntity<?> getProductById(
+    @Operation(summary = "Lấy thông tin chi tiết một sản phẩm theo ID")
+    public ResponseEntity<ApiResponse<ProductDto>> getProductById(
             @Parameter(description = "Mã ID sản phẩm cần tìm", required = true)
-            @PathVariable Integer id) {
+            @PathVariable Long id) {
         return productRepository.findById(id)
-                .map(product -> ResponseEntity.ok((Object) product))
-                .orElseGet(() -> {
-                    Map<String, Object> errorResponse = new HashMap<>();
-                    errorResponse.put("status", HttpStatus.NOT_FOUND.value());
-                    errorResponse.put("error", "Not Found");
-                    errorResponse.put("message", "Không tìm thấy sản phẩm với ID: " + id);
-                    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponse);
-                });
+                .map(product -> ResponseEntity.ok(ApiResponse.success(toDto(product), "Product details retrieved successfully")))
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
+                        .body(ApiResponse.error(404, "Product not found with id: " + id)));
     }
 
-    /**
-     * API Thêm mới một sản phẩm vào hệ thống.
-     */
     @PostMapping
-    @Operation(summary = "Thêm một sản phẩm mới", description = "Tạo mới một sản phẩm và lưu vào cơ sở dữ liệu product_db.")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "201", description = "Tạo sản phẩm mới thành công"),
-        @ApiResponse(responseCode = "400", description = "Dữ liệu đầu vào không hợp lệ")
-    })
-    public ResponseEntity<?> createProduct(
-            @RequestBody Product product,
+    @Operation(summary = "Thêm một sản phẩm mới")
+    public ResponseEntity<ApiResponse<ProductDto>> createProduct(
+            @RequestBody ProductDto dto,
             @RequestAttribute(value = "authenticatedUser", required = false) String currentUser) {
 
-        if (product.getName() == null || product.getName().trim().isEmpty()) {
-            Map<String, Object> error = new HashMap<>();
-            error.put("status", HttpStatus.BAD_REQUEST.value());
-            error.put("message", "Tên sản phẩm không được để trống.");
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
+        if (dto.getName() == null || dto.getName().trim().isEmpty()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.error(400, "Tên sản phẩm không được để trống."));
         }
-        if (product.getPrice() == null) {
-            Map<String, Object> error = new HashMap<>();
-            error.put("status", HttpStatus.BAD_REQUEST.value());
-            error.put("message", "Giá sản phẩm không được để trống.");
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
+        if (dto.getPrice() == null || dto.getPrice().compareTo(BigDecimal.ZERO) <= 0) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.error(400, "Giá sản phẩm phải lớn hơn 0."));
         }
-        if (product.getQuantity() == null) {
-            Map<String, Object> error = new HashMap<>();
-            error.put("status", HttpStatus.BAD_REQUEST.value());
-            error.put("message", "Số lượng sản phẩm không được để trống.");
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
+        if (dto.getQuantity() == null || dto.getQuantity() < 0) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.error(400, "Số lượng sản phẩm không hợp lệ."));
         }
 
-        product.setId(null);
-        Product savedProduct = productRepository.save(product);
-        return ResponseEntity.status(HttpStatus.CREATED).body(savedProduct);
+        BigDecimal resolvedCost = dto.getCostPrice() != null
+                ? dto.getCostPrice()
+                : dto.getPrice().multiply(new BigDecimal("0.70")).setScale(2, RoundingMode.HALF_UP);
+
+        Product product = Product.builder()
+                .name(dto.getName().trim())
+                .description(dto.getDescription())
+                .price(dto.getPrice())
+                .costPrice(resolvedCost)
+                .quantity(dto.getQuantity())
+                .category(dto.getCategory())
+                .build();
+
+        Product saved = productRepository.save(product);
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.created(toDto(saved), "Product created successfully"));
     }
 
-    /**
-     * API Cập nhật thông tin một sản phẩm theo ID.
-     */
     @PutMapping("/{id}")
-    @Operation(summary = "Cập nhật thông tin sản phẩm", description = "Cập nhật thông tin chi tiết của một sản phẩm hiện có.")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Cập nhật sản phẩm thành công"),
-        @ApiResponse(responseCode = "404", description = "Không tìm thấy sản phẩm cần cập nhật")
-    })
-    public ResponseEntity<?> updateProduct(
+    @Operation(summary = "Cập nhật thông tin sản phẩm (hỗ trợ cập nhật từng phần)")
+    public ResponseEntity<ApiResponse<ProductDto>> updateProduct(
             @Parameter(description = "Mã ID sản phẩm cần cập nhật", required = true)
-            @PathVariable Integer id,
-            @RequestBody Product productDetails) {
+            @PathVariable Long id,
+            @RequestBody ProductDto dto) {
 
         return productRepository.findById(id)
-                .map(existingProduct -> {
-                    if (productDetails.getName() != null && !productDetails.getName().trim().isEmpty()) {
-                        existingProduct.setName(productDetails.getName());
+                .map(existing -> {
+                    if (dto.getName() != null && !dto.getName().trim().isEmpty()) {
+                        existing.setName(dto.getName().trim());
                     }
-                    if (productDetails.getDescription() != null) {
-                        existingProduct.setDescription(productDetails.getDescription());
+                    if (dto.getDescription() != null) {
+                        existing.setDescription(dto.getDescription());
                     }
-                    if (productDetails.getPrice() != null) {
-                        existingProduct.setPrice(productDetails.getPrice());
+                    if (dto.getPrice() != null) {
+                        existing.setPrice(dto.getPrice());
                     }
-                    if (productDetails.getQuantity() != null) {
-                        existingProduct.setQuantity(productDetails.getQuantity());
+                    if (dto.getCostPrice() != null) {
+                        existing.setCostPrice(dto.getCostPrice());
+                    }
+                    if (dto.getQuantity() != null) {
+                        existing.setQuantity(dto.getQuantity());
+                    }
+                    if (dto.getCategory() != null) {
+                        existing.setCategory(dto.getCategory());
                     }
 
-                    Product updatedProduct = productRepository.save(existingProduct);
-                    return ResponseEntity.ok((Object) updatedProduct);
+                    Product updated = productRepository.save(existing);
+                    return ResponseEntity.ok(ApiResponse.success(toDto(updated), "Product updated successfully"));
                 })
-                .orElseGet(() -> {
-                    Map<String, Object> errorResponse = new HashMap<>();
-                    errorResponse.put("status", HttpStatus.NOT_FOUND.value());
-                    errorResponse.put("error", "Not Found");
-                    errorResponse.put("message", "Không tìm thấy sản phẩm để cập nhật với ID: " + id);
-                    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponse);
-                });
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
+                        .body(ApiResponse.error(404, "Product not found with id: " + id)));
     }
 
-    /**
-     * API Xóa một sản phẩm theo ID.
-     */
-    @DeleteMapping("/{id}")
-    @Operation(summary = "Xóa một sản phẩm", description = "Xóa một sản phẩm khỏi CSDL product_db theo mã ID.")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Xóa sản phẩm thành công"),
-        @ApiResponse(responseCode = "404", description = "Không tìm thấy sản phẩm cần xóa")
-    })
-    public ResponseEntity<?> deleteProduct(
-            @Parameter(description = "Mã ID sản phẩm cần xóa", required = true)
-            @PathVariable Integer id) {
+    @PutMapping("/{id}/deduct-stock")
+    @Operation(summary = "Trừ tồn kho sản phẩm (Dùng khi tạo đơn hàng từ Order Service)")
+    public ResponseEntity<ApiResponse<ProductDto>> deductStock(
+            @PathVariable Long id,
+            @RequestBody(required = false) StockUpdateRequest request,
+            @RequestParam(name = "quantity", required = false) Integer queryQuantity) {
+
+        int qty = (request != null && request.getQuantity() != null)
+                ? request.getQuantity()
+                : (queryQuantity != null ? queryQuantity : 1);
+
+        if (qty <= 0) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.error(400, "Quantity must be greater than zero"));
+        }
 
         return productRepository.findById(id)
-                .map(existingProduct -> {
-                    productRepository.delete(existingProduct);
-                    Map<String, Object> successResponse = new HashMap<>();
-                    successResponse.put("status", HttpStatus.OK.value());
-                    successResponse.put("message", "Đã xóa thành công sản phẩm có ID: " + id);
-                    return ResponseEntity.ok((Object) successResponse);
+                .map(product -> {
+                    if (product.getQuantity() < qty) {
+                        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                                .body(ApiResponse.<ProductDto>error(400, String.format(
+                                        "Product '%s' (ID: %d) only has %d items in stock, but %d requested",
+                                        product.getName(), id, product.getQuantity(), qty)));
+                    }
+                    product.setQuantity(product.getQuantity() - qty);
+                    Product saved = productRepository.save(product);
+                    return ResponseEntity.ok(ApiResponse.success(toDto(saved), "Stock deducted successfully"));
                 })
-                .orElseGet(() -> {
-                    Map<String, Object> errorResponse = new HashMap<>();
-                    errorResponse.put("status", HttpStatus.NOT_FOUND.value());
-                    errorResponse.put("error", "Not Found");
-                    errorResponse.put("message", "Không tìm thấy sản phẩm để xóa với ID: " + id);
-                    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponse);
-                });
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
+                        .body(ApiResponse.error(404, "Product not found with id: " + id)));
+    }
+
+    @PutMapping("/{id}/restore-stock")
+    @Operation(summary = "Hoàn trả tồn kho sản phẩm (Dùng khi hủy đơn / xóa mặt hàng)")
+    public ResponseEntity<ApiResponse<ProductDto>> restoreStock(
+            @PathVariable Long id,
+            @RequestBody(required = false) StockUpdateRequest request,
+            @RequestParam(name = "quantity", required = false) Integer queryQuantity) {
+
+        int qty = (request != null && request.getQuantity() != null)
+                ? request.getQuantity()
+                : (queryQuantity != null ? queryQuantity : 1);
+
+        if (qty <= 0) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(ApiResponse.error(400, "Quantity must be greater than zero"));
+        }
+
+        return productRepository.findById(id)
+                .map(product -> {
+                    product.setQuantity(product.getQuantity() + qty);
+                    Product saved = productRepository.save(product);
+                    return ResponseEntity.ok(ApiResponse.success(toDto(saved), "Stock restored successfully"));
+                })
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
+                        .body(ApiResponse.error(404, "Product not found with id: " + id)));
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Xóa một sản phẩm theo ID")
+    public ResponseEntity<ApiResponse<Void>> deleteProduct(
+            @Parameter(description = "Mã ID sản phẩm cần xóa", required = true)
+            @PathVariable Long id) {
+
+        return productRepository.findById(id)
+                .map(existing -> {
+                    productRepository.delete(existing);
+                    return ResponseEntity.ok(ApiResponse.<Void>success(null, "Product deleted successfully"));
+                })
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
+                        .body(ApiResponse.error(404, "Product not found with id: " + id)));
+    }
+
+    @GetMapping("/health")
+    @Operation(summary = "Product Service Health Check (Public)")
+    public ResponseEntity<ApiResponse<Map<String, String>>> health() {
+        return ResponseEntity.ok(ApiResponse.success(
+                Map.of("status", "UP", "service", "product-service", "port", "8082"),
+                "Product service is running"
+        ));
+    }
+
+    private ProductDto toDto(Product product) {
+        BigDecimal cost = product.getCostPrice() != null
+                ? product.getCostPrice()
+                : (product.getPrice() != null
+                ? product.getPrice().multiply(new BigDecimal("0.70")).setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO);
+
+        return ProductDto.builder()
+                .id(product.getId())
+                .name(product.getName())
+                .description(product.getDescription())
+                .price(product.getPrice())
+                .costPrice(cost)
+                .quantity(product.getQuantity())
+                .category(product.getCategory())
+                .createdAt(product.getCreatedAt())
+                .updatedAt(product.getUpdatedAt())
+                .build();
     }
 }
