@@ -5,8 +5,10 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 /**
- * DTO phản hồi kết quả kiểm tra token cho các dịch vụ khác (như product-service) trong kiến trúc SOA.
+ * DTO phản hồi kết quả kiểm tra token cho các dịch vụ khác trong kiến trúc SOA.
  */
 @Data
 @NoArgsConstructor
@@ -15,5 +17,6 @@ import lombok.NoArgsConstructor;
 public class TokenValidationResponse {
     private boolean valid;
     private String username;
+    private List<String> roles;
     private String message;
 }

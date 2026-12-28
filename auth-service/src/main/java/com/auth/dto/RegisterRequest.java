@@ -1,19 +1,25 @@
 package com.auth.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * DTO nhận thông tin đăng ký tài khoản mới.
+ * DTO nhận thông tin đăng ký tài khoản mới (hỗ trợ cả username và userName).
  */
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class RegisterRequest {
-    private String userName;
+
+    @JsonAlias({"userName", "username"})
+    private String username;
+
     private String password;
     private String email;
 }

@@ -9,7 +9,7 @@
 	</parent>
 	<artifactId>auth-service</artifactId>
 	<name>auth-service</name>
-	<description>Dịch vụ Xác thực và Quản lý Người dùng (Auth Service - Port 8080)</description>
+	<description>Dịch vụ Xác thực và Quản lý Người dùng (Auth Service - Port 8081)</description>
 
 	<dependencies>
 		<!-- Spring Boot Starter Web -->

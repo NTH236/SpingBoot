@@ -9,7 +9,7 @@
 	</parent>
 	<artifactId>product-service</artifactId>
 	<name>product-service</name>
-	<description>Dịch vụ Quản lý Sản phẩm (Product Management Service - Port 8081)</description>
+	<description>Dịch vụ Quản lý Sản phẩm (Product Management Service - Port 8082)</description>
 
 	<dependencies>
 		<!-- Spring Boot Starter Web (includes RestClient for inter-service communication) -->

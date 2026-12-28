@@ -1,86 +1,88 @@
 package com.auth.security;
 
-import java.nio.charset.StandardCharsets;
-import java.security.Key;
-import java.util.Date;
-
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
-
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
-import jakarta.annotation.PostConstruct;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
+import java.util.Date;
+import java.util.List;
 
 /**
- * Tiện ích xử lý JSON Web Token (JWT) trong auth-service.
- * Chịu trách nhiệm tạo token và xác thực chữ ký token.
+ * Tiện ích xử lý JSON Web Token (JWT) trong auth-service (JJWT 0.12.6).
+ * Đồng bộ khóa ký và thuật toán với toàn bộ hệ thống SOA TH1-TH6.
  */
 @Component
 public class JwtUtil {
 
-    @Value("${jwt.secret:soa-architecture-jwt-secret-key-very-secure-2026-super-strong-token-signature}")
-    private String secret;
+    private final SecretKey secretKey;
+    private final long expirationMs;
 
-    @Value("${jwt.expiration:86400000}")
-    private long expirationTime;
-
-    private Key signingKey;
-
-    @PostConstruct
-    public void init() {
+    public JwtUtil(
+            @Value("${jwt.secret:c2VjdXJlLWtleS1mb3Itc3ByaW5nLWJvb3Qtc29hLW9yZGVyLW1hbmFnZW1lbnQtYXV0aC1zZXJ2aWNlLTIwMjY=}") String secret,
+            @Value("${jwt.expiration-ms:86400000}") long expirationMs) {
         byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
-        this.signingKey = Keys.hmacShaKeyFor(keyBytes);
+        this.secretKey = Keys.hmacShaKeyFor(keyBytes);
+        this.expirationMs = expirationMs;
     }
 
-    /**
-     * Tạo mới một JWT Token cho người dùng dựa vào username.
-     *
-     * @param userName Tên tài khoản
-     * @return Chuỗi token đã được ký số
-     */
-    public String generateToken(String userName) {
+    public String generateToken(String username) {
+        return generateToken(username, List.of("ROLE_USER"));
+    }
+
+    public String generateToken(String username, List<String> roles) {
+        Date now = new Date();
+        Date expiryDate = new Date(now.getTime() + expirationMs);
+
         return Jwts.builder()
-                .setSubject(userName)
-                .setIssuedAt(new Date())
-                .setExpiration(new Date(System.currentTimeMillis() + expirationTime))
-                .signWith(signingKey, SignatureAlgorithm.HS256)
+                .subject(username)
+                .claim("roles", roles)
+                .issuedAt(now)
+                .expiration(expiryDate)
+                .signWith(secretKey)
                 .compact();
     }
 
-    /**
-     * Xác thực tính toàn vẹn và hạn sử dụng của JWT Token.
-     *
-     * @param token Chuỗi JWT token
-     * @return true nếu hợp lệ; false nếu không hợp lệ hoặc đã hết hạn
-     */
+    public Claims validateAndExtractClaims(String token) throws JwtException {
+        return Jwts.parser()
+                .verifyWith(secretKey)
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
+    }
+
     public boolean validateToken(String token) {
         try {
-            Jwts.parserBuilder().setSigningKey(signingKey).build().parseClaimsJws(token);
-            return true;
+            Claims claims = validateAndExtractClaims(token);
+            return claims.getExpiration().after(new Date());
         } catch (JwtException | IllegalArgumentException e) {
             return false;
         }
     }
 
-    /**
-     * Trích xuất tên người dùng (Subject) từ JWT Token.
-     *
-     * @param token Chuỗi JWT token
-     * @return Tên người dùng nếu token hợp lệ, null nếu không hợp lệ
-     */
     public String extractUsername(String token) {
         try {
-            Claims claims = Jwts.parserBuilder()
-                    .setSigningKey(signingKey)
-                    .build()
-                    .parseClaimsJws(token)
-                    .getBody();
-            return claims.getSubject();
+            return validateAndExtractClaims(token).getSubject();
         } catch (JwtException | IllegalArgumentException e) {
             return null;
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    public List<String> extractRoles(String token) {
+        try {
+            List<String> roles = validateAndExtractClaims(token).get("roles", List.class);
+            return roles != null ? roles : List.of("ROLE_USER");
+        } catch (JwtException | IllegalArgumentException e) {
+            return List.of();
+        }
+    }
+
+    public long getExpirationMs() {
+        return expirationMs;
     }
 }
